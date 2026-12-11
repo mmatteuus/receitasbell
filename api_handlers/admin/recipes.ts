@@ -19,8 +19,21 @@ const recipeSchema = z.object({
   status: z.enum(["published", "draft"]).optional(),
   prepTime: z.number().optional(),
   cookTime: z.number().optional(),
+  servings: z.number().int().positive().optional(),
+  fullIngredients: z.array(z.string().trim().min(1)).optional(),
+  fullInstructions: z.array(z.string().trim().min(1)).optional(),
+  accessTier: z.enum(["free", "paid"]).optional(),
   difficulty: z.enum(["Fácil", "Médio", "Difícil"]).optional(),
 });
+
+function withoutPaidEditorialFields<T extends { fullIngredients?: string[]; fullInstructions?: string[]; servings?: number }>(body: T, isPaid: boolean): T {
+  if (isPaid) {
+    delete body.fullIngredients;
+    delete body.fullInstructions;
+    delete body.servings;
+  }
+  return body;
+}
 
 export default withApiHandler(async (request: VercelRequest, response: VercelResponse, { requestId }) => {
   const { tenant } = await requireTenantFromRequest(request);
@@ -65,7 +78,8 @@ export default withApiHandler(async (request: VercelRequest, response: VercelRes
   }
 
   if (method === 'POST') {
-    const body = recipeSchema.parse(request.body);
+    const { accessTier, ...parsed } = recipeSchema.parse(request.body);
+    const body = withoutPaidEditorialFields(parsed, accessTier === 'paid' || (parsed.priceBRL ?? 0) > 0);
     const result = await createRecipe(tenant.id, {
       ...body,
       categorySlug: body.categorySlug ?? (body.categoryId ? String(body.categoryId) : undefined),
@@ -86,9 +100,10 @@ export default withApiHandler(async (request: VercelRequest, response: VercelRes
 
   if (method === 'PATCH' || method === 'PUT') {
     if (!id) throw new ApiError(400, 'Missing recipe ID');
-    const body = recipeSchema.partial().parse(request.body);
+    const { accessTier, ...parsed } = recipeSchema.partial().parse(request.body);
     const existing = await getRecipeById(tenant.id, id);
     if (!existing) throw new ApiError(404, "Recipe not found");
+    const body = withoutPaidEditorialFields(parsed, existing.accessTier === 'paid' || accessTier === 'paid' || (parsed.priceBRL ?? 0) > 0);
     if (body.baseServerUpdatedAt && existing.updatedAt !== body.baseServerUpdatedAt) {
       throw new ApiError(409, "Recipe conflict detected", {
         server: existing,

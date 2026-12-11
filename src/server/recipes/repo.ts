@@ -203,7 +203,7 @@ function mapRecipeRowToRecord(row: RecipeRow): RecipeRecord {
     accessTier: row.access_tier || "free",
     priceBRL: row.price_brl ? Number(row.price_brl) : null,
     fullIngredients: (row.ingredients_json as string[]) || [],
-    fullInstructions: row.instructions_text ? [row.instructions_text] : [],
+    fullInstructions: row.instructions_text?.split(/\r?\n/).map((step) => step.trim()).filter(Boolean) ?? [],
     excerpt: row.excerpt || undefined,
     seoTitle: row.seo_title || undefined,
     seoDescription: row.seo_description || undefined,

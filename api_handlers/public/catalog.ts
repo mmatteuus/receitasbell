@@ -49,7 +49,7 @@ export default withApiHandler(async (request: VercelRequest, response: VercelRes
   const tempo = normalizeTempo(url.searchParams.get("tempo"));
   const ordem = normalizeOrder(url.searchParams.get("ordem"));
 
-  const recipes = await listRecipes(tenant.id, {
+  const catalog = await listRecipes(tenant.id, {
     q,
     categorySlug,
     ids,
@@ -57,6 +57,13 @@ export default withApiHandler(async (request: VercelRequest, response: VercelRes
     tempo,
     ordem,
   });
+
+  // This response is shared by the public cache; only the detail route can reveal paid content.
+  const recipes = catalog.map((recipe) =>
+    recipe.accessTier === "paid"
+      ? { ...recipe, fullIngredients: [], fullInstructions: [], videoUrl: null }
+      : recipe
+  );
 
   setPublicCache(response, 300);
 
